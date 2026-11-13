@@ -165,6 +165,12 @@ public class ShootScript : MonoBehaviour
                 // Звук лопания
                 PlayPopSound();
 
+                // Всплывающие 3D-очки в воздухе
+                FloatingScore.Create(bubble.transform.position, bubble.PointValue);
+
+                // Тактильная виброотдача на смартфоне
+                TriggerHaptic();
+
                 // Эффект
                 bubble.Pop(smoke);
                 return true;
@@ -179,5 +185,16 @@ public class ShootScript : MonoBehaviour
         {
             audioSource.PlayOneShot(popSound);
         }
+    }
+
+    private void TriggerHaptic()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            Handheld.Vibrate();
+        }
+        catch { }
+#endif
     }
 }

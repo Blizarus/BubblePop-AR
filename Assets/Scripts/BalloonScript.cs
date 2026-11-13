@@ -69,10 +69,29 @@ public class BalloonScript : MonoBehaviour
         float wobbleZ = Mathf.Cos((Time.time * (wobbleSpeed * 0.8f)) + wobbleSeed) * wobbleAmount * Time.deltaTime;
         transform.position += new Vector3(wobbleX, 0f, wobbleZ);
 
+        // Физическое взаимодействие с реальным миром в AR:
+        // Если пузырь касается обнаруженного реального пола или стола — он лопается
+        if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit planeHit, 0.15f))
+        {
+            if (planeHit.collider != null && planeHit.collider.GetComponentInParent<UnityEngine.XR.ARFoundation.ARPlane>() != null)
+            {
+                Pop();
+                return;
+            }
+        }
+
         // Удаление при превышении высоты
         if (transform.position.y > heightThreshold)
         {
             Destroy(gameObject);
+        }
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (collision.gameObject.GetComponentInParent<UnityEngine.XR.ARFoundation.ARPlane>() != null)
+        {
+            Pop();
         }
     }
 
