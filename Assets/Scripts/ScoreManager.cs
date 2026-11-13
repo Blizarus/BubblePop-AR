@@ -131,7 +131,7 @@ public class ScoreManager : MonoBehaviour
         if (highscoreText != null)
         {
             int seconds = Mathf.CeilToInt(timeRemaining);
-            highscoreText.text = $"ВРЕМЯ: {seconds}с | ТОП: {highscore}";
+            highscoreText.text = $"ВРЕМЯ: {seconds}с   |   РЕКОРД: {highscore}";
         }
     }
 
@@ -140,11 +140,11 @@ public class ScoreManager : MonoBehaviour
         isGameOver = true;
         if (scoreText != null)
         {
-            scoreText.text = $"<color=#FF4444>ФИНИШ!</color> ОЧКИ: {score}";
+            scoreText.text = $"<color=#FF4444>ФИНИШ!</color>  ОЧКИ: {score}";
         }
         if (highscoreText != null)
         {
-            highscoreText.text = $"РЕКОРД: {highscore} | НАЖМИТЕ СБРОС";
+            highscoreText.text = $"РЕКОРД: {highscore}   [НАЖМИТЕ СБРОС]";
         }
     }
 

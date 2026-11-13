@@ -4,13 +4,18 @@ using UnityEngine;
 /// Управляет стрельбой и лопанием пузырей:
 /// - Левый клик мыши / прямой тап на экране бьет прямо в пузырь под курсором;
 /// - Пробел / кнопка Shoot стреляет по центральному прицелу;
-/// - Зажатая правая кнопка мыши в редакторе Unity позволяет вращать камеру и осматриваться в 3D.
+/// - Зажатая правая кнопка мыши в редакторе Unity позволяет вращать камеру и осматриваться в 3D;
+/// - Воспроизводит чистый звук лопания и гарантирует наличие AudioListener на камере.
 /// </summary>
 public class ShootScript : MonoBehaviour
 {
     [Header("Ссылки")]
     public GameObject arCamera;
-    public GameObject smoke; // Префаб эффекта лопания со звуком
+    public GameObject smoke; // Префаб эффекта лопания
+
+    [Header("Звук лопания")]
+    public AudioClip popSound;
+    private AudioSource audioSource;
 
     [Header("Настройки")]
     [SerializeField] private float maxRaycastDistance = 25f;
@@ -24,7 +29,33 @@ public class ShootScript : MonoBehaviour
 
     private void Start()
     {
-        GetCamera();
+        Camera cam = GetCamera();
+
+        // 1. Гарантируем наличие AudioListener на камере игрока
+        if (cam != null && cam.GetComponent<AudioListener>() == null)
+        {
+            cam.gameObject.AddComponent<AudioListener>();
+        }
+
+        // 2. Настраиваем AudioSource для воспроизведения чистого 2D-звука в динамики
+        audioSource = GetComponent<AudioSource>();
+        if (audioSource == null)
+        {
+            audioSource = gameObject.AddComponent<AudioSource>();
+        }
+        audioSource.playOnAwake = false;
+        audioSource.spatialBlend = 0f;
+        audioSource.volume = 1.0f;
+
+        // Если клип не назначен вручную, подхватываем из префаба smoke
+        if (popSound == null && smoke != null)
+        {
+            AudioSource smokeAudio = smoke.GetComponent<AudioSource>();
+            if (smokeAudio != null && smokeAudio.clip != null)
+            {
+                popSound = smokeAudio.clip;
+            }
+        }
     }
 
     private Camera GetCamera()
@@ -125,15 +156,28 @@ public class ShootScript : MonoBehaviour
             BalloonScript bubble = hit.collider.GetComponentInParent<BalloonScript>();
             if (bubble != null)
             {
+                // Начисляем очки
                 if (ScoreManager.instance != null)
                 {
                     ScoreManager.instance.AddScore(bubble.PointValue);
                 }
 
+                // Звук лопания
+                PlayPopSound();
+
+                // Эффект
                 bubble.Pop(smoke);
                 return true;
             }
         }
         return false;
+    }
+
+    private void PlayPopSound()
+    {
+        if (popSound != null && audioSource != null)
+        {
+            audioSource.PlayOneShot(popSound);
+        }
     }
 }
