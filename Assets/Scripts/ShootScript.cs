@@ -1,99 +1,139 @@
 using UnityEngine;
-using UnityEngine.EventSystems;
 
 /// <summary>
-/// Управляет прицеливанием и стрельбой/лопанием мыльных пузырей в AR:
-/// поддерживает выстрел по прицелу (кнопка Shoot) и прямой тап по экрану (Screen Touch).
+/// Управляет стрельбой и лопанием пузырей:
+/// - Левый клик мыши / прямой тап на экране бьет прямо в пузырь под курсором;
+/// - Пробел / кнопка Shoot стреляет по центральному прицелу;
+/// - Зажатая правая кнопка мыши в редакторе Unity позволяет вращать камеру и осматриваться в 3D.
 /// </summary>
 public class ShootScript : MonoBehaviour
 {
     [Header("Ссылки")]
     public GameObject arCamera;
-    public GameObject smoke; // Префаб эффекта лопания (частицы/звук)
+    public GameObject smoke; // Префаб эффекта лопания со звуком
 
     [Header("Настройки")]
-    [SerializeField] private float maxRaycastDistance = 20f;
-    [SerializeField] private bool enableDirectTouch = true;
+    [SerializeField] private float maxRaycastDistance = 25f;
 
     private Camera camComponent;
 
+#if UNITY_EDITOR
+    private float yaw = 0f;
+    private float pitch = 0f;
+#endif
+
     private void Start()
     {
-        if (arCamera != null)
-        {
-            camComponent = arCamera.GetComponent<Camera>();
-        }
-        if (camComponent == null)
-        {
-            camComponent = Camera.main;
-        }
+        GetCamera();
+    }
+
+    private Camera GetCamera()
+    {
+        if (camComponent != null) return camComponent;
+        if (arCamera != null) camComponent = arCamera.GetComponent<Camera>();
+        if (camComponent == null) camComponent = Camera.main;
+        if (camComponent == null) camComponent = FindObjectOfType<Camera>();
+        return camComponent;
     }
 
     private void Update()
     {
-        // Поддержка прямого тапа по пузырю на экране смартфона
-        if (enableDirectTouch && Input.touchCount > 0)
+        // 1. Прямой клик левой кнопкой мыши по пузырю на экране ПК
+        if (Input.GetMouseButtonDown(0))
+        {
+            HandleScreenClick(Input.mousePosition);
+        }
+
+        // 2. Клавиша "Пробел" для выстрела по центральному прицелу на ПК
+        if (Input.GetKeyDown(KeyCode.Space))
+        {
+            Shoot();
+        }
+
+        // 3. Прямой тап пальцем по пузырю на мобильном устройстве
+        if (Input.touchCount > 0)
         {
             Touch touch = Input.GetTouch(0);
             if (touch.phase == TouchPhase.Began)
             {
-                // Не стреляем, если палец нажат на элемент UI (кнопку и т.д.)
-                if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject(touch.fingerId))
-                {
-                    return;
-                }
-
-                if (camComponent != null)
-                {
-                    Ray ray = camComponent.ScreenPointToRay(touch.position);
-                    ProcessRaycast(ray);
-                }
+                HandleScreenClick(touch.position);
             }
         }
     }
 
+#if UNITY_EDITOR
+    private void LateUpdate()
+    {
+        // Управление в редакторе на ПК: зажми правую кнопку мыши, чтобы крутить камеру и искать пузыри вокруг!
+        if (Input.GetMouseButton(1))
+        {
+            yaw += Input.GetAxis("Mouse X") * 3f;
+            pitch -= Input.GetAxis("Mouse Y") * 3f;
+            pitch = Mathf.Clamp(pitch, -85f, 85f);
+
+            Camera cam = GetCamera();
+            if (cam != null)
+            {
+                cam.transform.eulerAngles = new Vector3(pitch, yaw, 0f);
+            }
+        }
+    }
+#endif
+
+    private void HandleScreenClick(Vector3 screenPos)
+    {
+        Camera cam = GetCamera();
+        if (cam == null) return;
+
+        // 1. Стреляем лучом прямо туда, куда кликнули мышкой / нажали пальцем
+        Ray ray = cam.ScreenPointToRay(screenPos);
+        bool hit = ProcessRaycast(ray);
+
+        // 2. Если кликнули в пустое место, стреляем также через центральный прицел
+        if (!hit)
+        {
+            Vector3 origin = arCamera != null ? arCamera.transform.position : cam.transform.position;
+            Vector3 direction = arCamera != null ? arCamera.transform.forward : cam.transform.forward;
+            ProcessRaycast(new Ray(origin, direction));
+        }
+    }
+
     /// <summary>
-    /// Вызывается кнопкой "Выстрел" на UI по центру прицела.
+    /// Вызывается кнопкой выстрела на UI
     /// </summary>
     public void Shoot()
     {
-        if (camComponent == null && arCamera != null)
-        {
-            camComponent = arCamera.GetComponent<Camera>();
-        }
+        Camera cam = GetCamera();
+        if (cam == null) return;
 
-        Vector3 origin = arCamera != null ? arCamera.transform.position : transform.position;
-        Vector3 direction = arCamera != null ? arCamera.transform.forward : transform.forward;
+        Vector3 origin = arCamera != null ? arCamera.transform.position : cam.transform.position;
+        Vector3 direction = arCamera != null ? arCamera.transform.forward : cam.transform.forward;
 
-        Ray ray = new Ray(origin, direction);
-        ProcessRaycast(ray);
+        ProcessRaycast(new Ray(origin, direction));
     }
 
-    private void ProcessRaycast(Ray ray)
+    private bool ProcessRaycast(Ray ray)
     {
-        // Если раунд завершен, новые пузыри лопать нельзя
         if (ScoreManager.instance != null && ScoreManager.instance.IsGameOver)
         {
-            return;
+            return false;
         }
 
         RaycastHit hit;
         if (Physics.Raycast(ray, out hit, maxRaycastDistance))
         {
-            // Поиск компонента пузыря (на коллайдере или родительском объекте)
             BalloonScript bubble = hit.collider.GetComponentInParent<BalloonScript>();
-
             if (bubble != null)
             {
-                // Начисление очков с учетом типа пузыря
                 if (ScoreManager.instance != null)
                 {
                     ScoreManager.instance.AddScore(bubble.PointValue);
                 }
 
-                // Эффект лопания и уничтожение
                 bubble.Pop(smoke);
+                return true;
             }
         }
+        return false;
     }
 }
